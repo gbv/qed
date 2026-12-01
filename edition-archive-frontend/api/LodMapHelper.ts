@@ -39,14 +39,18 @@ export function buildLodObjectsURL(ditavSolrURL: string, ids: string[]): string 
 }
 
 /**
- * Extracts a display title from a LOD mods solr doc, mirroring the precedence used
+ * Extracts display titles from a LOD mods solr doc, mirroring the precedence used
  * by the LOD search result list.
  */
-export function lodDocumentTitle(doc: any): string {
-  return doc?.['ditav.mods.title.lang.en']?.[0]
-    || doc?.['mods.title.main']
-    || doc?.['mods.title']?.[0]
-    || doc?.id;
+export function lodDocumentTitle(doc: any): { title: string; secondaryTitle: string } {
+  const translatedTitle = doc?.['ditav.mods.title.lang.en']?.[0];
+  const mainTitle = doc?.['mods.title.main'];
+  return {
+    title: translatedTitle || mainTitle || doc?.['mods.title']?.[0] || doc?.id,
+    secondaryTitle: translatedTitle && mainTitle && translatedTitle !== mainTitle
+      ? mainTitle
+      : ''
+  };
 }
 
 /**
