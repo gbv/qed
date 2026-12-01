@@ -4,7 +4,7 @@
     <div class="form-group row mb-3">
       <label class="col-sm-2 col-form-label" for="searchAllMeta">{{ $t("search.field.allMeta") }}</label>
       <div class="col-9">
-        <input id="searchAllMeta" type="search" class="form-control" v-model="model.allMeta">
+        <input id="searchAllMeta" type="search" class="form-control" :value="model.allMeta" @input="updateAllMeta">
       </div>
     </div>
 
@@ -15,11 +15,12 @@
         <input id="searchPerson" type="search" class="form-control" v-model="model.person" @input="debouncedPersonSearch">
         <div v-if="personSuggestions.length > 0" class="suggest-dropdown">
           <ul class="list-group">
-            <li v-for="suggestion in personSuggestions" :key="suggestion.uri" 
-                class="list-group-item list-group-item-action" 
+            <li v-for="suggestion in personSuggestions" :key="suggestion.uri">
+              <button type="button" class="list-group-item list-group-item-action text-start w-100"
                 @click="selectPersonSuggestion(suggestion)">
               <strong>{{ suggestion.label }}</strong>
               <small v-if="suggestion.type" class="text-muted"> ({{ suggestion.type }})</small>
+              </button>
             </li>
           </ul>
         </div>
@@ -33,11 +34,12 @@
         <input id="searchPlace" type="search" class="form-control" v-model="model.place" @input="debouncedPlaceSearch">
         <div v-if="placeSuggestions.length > 0" class="suggest-dropdown">
           <ul class="list-group">
-            <li v-for="suggestion in placeSuggestions" :key="suggestion.uri" 
-                class="list-group-item list-group-item-action" 
+            <li v-for="suggestion in placeSuggestions" :key="suggestion.uri">
+              <button type="button" class="list-group-item list-group-item-action text-start w-100"
                 @click="selectPlaceSuggestion(suggestion)">
               <strong>{{ suggestion.label }}</strong>
               <small v-if="suggestion.type" class="text-muted"> ({{ suggestion.type }})</small>
+              </button>
             </li>
           </ul>
         </div>
@@ -54,7 +56,7 @@
 
     <!-- Date and date range -->
     <div class="form-group row mb-3">
-      <label class="col-sm-2 col-form-label" for="searchDate">{{ $t("search.field.date") }}</label>
+      <label class="col-sm-2 col-form-label" :for="model.dateRangeRange ? 'searchDateFrom' : 'searchDate'">{{ $t("search.field.date") }}</label>
       <div class="col-2">
         <div class="form-check mt-2">
           <label class="form-check-label" for="dateRangeLabel">
@@ -65,9 +67,9 @@
       </div>
       <div class="col-7">
         <div class="input-group" v-if="model.dateRangeRange">
-          <input id="searchDateFrom" type="text" inputmode="numeric" pattern="[0-9]{4}(-[0-9]{2}-[0-9]{2})?" class="form-control" v-model="model.dateRangeFrom" :placeholder="$t('search.field.datePlaceholder')">
+          <input id="searchDateFrom" type="text" inputmode="numeric" pattern="[0-9]{4}(-[0-9]{2}-[0-9]{2})?" class="form-control" v-model="model.dateRangeFrom" :aria-label="$t('search.field.dateFrom')" :placeholder="$t('search.field.datePlaceholder')">
           <span class="input-group-text">-</span>
-          <input id="searchDateTo" type="text" inputmode="numeric" pattern="[0-9]{4}(-[0-9]{2}-[0-9]{2})?" class="form-control" v-model="model.dateRangeTo" :placeholder="$t('search.field.datePlaceholder')">
+          <input id="searchDateTo" type="text" inputmode="numeric" pattern="[0-9]{4}(-[0-9]{2}-[0-9]{2})?" class="form-control" v-model="model.dateRangeTo" :aria-label="$t('search.field.dateTo')" :placeholder="$t('search.field.datePlaceholder')">
         </div>
         <input v-else id="searchDate" type="text" inputmode="numeric" pattern="[0-9]{4}(-[0-9]{2}-[0-9]{2})?" class="form-control" v-model="model.dateRangeFrom" :placeholder="$t('search.field.datePlaceholder')">
       </div>
@@ -97,7 +99,7 @@ import { ref, watch, reactive } from 'vue'
 
 const { locale } = useI18n()
 
-const emit = defineEmits(["search"])
+const emit = defineEmits(["search", "update:allMeta"])
 const props = defineProps({
   allMeta: { type: String, default: "" },
   person: { type: String, default: "" },
@@ -121,6 +123,11 @@ const model = reactive({
   dateRangeTo: props.dateRangeTo,
   dateText: props.dateText
 })
+
+const updateAllMeta = (event: Event) => {
+  model.allMeta = (event.target as HTMLInputElement).value
+  emit("update:allMeta", model.allMeta)
+}
 
 // Typeahead suggestions
 const personSuggestions = ref<any[]>([])
@@ -212,6 +219,7 @@ const selectPlaceSuggestion = (suggestion: any) => {
 // Clear form
 const clear = () => {
   model.allMeta = ""
+  emit("update:allMeta", "")
   model.person = ""
   model.personEntityLink = ""
   model.place = ""

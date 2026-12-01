@@ -342,6 +342,7 @@ export function lodModelToQuery(model: any): any {
     const adv = model.advanced;
     if (adv.allMeta && adv.allMeta !== '*') query.allMeta = adv.allMeta;
     if (adv.person) query.person = adv.person;
+    if (adv.personEntityLink) query.advancedPersonEntityLink = adv.personEntityLink;
     if (adv.place) query.place = adv.place;
     if (adv.subject) query.subject = adv.subject;
     if (adv.dateRangeRange !== undefined) query.dateRangeRange = adv.dateRangeRange;
@@ -408,10 +409,8 @@ export function lodQueryToModel(query: LocationQuery, model: any) {
   if (query.person) {
     model.advanced.person = query.person as string;
   }
-  if (query.personEntityLink) {
-    model.advanced.personEntityLink = Array.isArray(query.personEntityLink)
-      ? query.personEntityLink[0] as string
-      : query.personEntityLink as string;
+  if (query.advancedPersonEntityLink) {
+    model.advanced.personEntityLink = query.advancedPersonEntityLink as string;
   }
   if (query.place) {
     model.advanced.place = query.place as string;

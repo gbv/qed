@@ -35,6 +35,7 @@ const SearchHarness = defineComponent({
     const resultCount = ref(0);
     const resultDocs = ref<LodResultDocument[]>([]);
     const requestUrl = ref('');
+    const freeText = ref('');
 
     const search = async (searchString: string, advanced?: LodAdvancedSearch) => {
       const requestFilters = advanced?.personEntityLink
@@ -56,11 +57,19 @@ const SearchHarness = defineComponent({
 
     return () => h('div', [
       h(BasicSearchForm, {
+        searchString: freeText.value,
+        'onUpdate:searchString': (value: string) => {
+          freeText.value = value;
+        },
         onSearch: ({ searchString }: { searchString: string }) => {
           void search(searchString);
         }
       }),
       h(LoDAdvancedSearchForm, {
+        allMeta: freeText.value,
+        'onUpdate:allMeta': (value: string) => {
+          freeText.value = value;
+        },
         onSearch: (advanced: LodAdvancedSearch) => {
           void search('*', advanced);
         }
@@ -270,6 +279,21 @@ describe('LoD search forms', () => {
     expect(wrapper.get('[data-testid="secondary-title-lod_mods_00000002"]').text()).toBe('');
     expect(wrapper.get('[data-testid="title-lod_mods_00000003"]').text()).toBe('Legacy title');
     expect(wrapper.get('[data-testid="title-lod_mods_00000004"]').text()).toBe('lod_mods_00000004');
+  });
+
+  it('synchronizes the simple and advanced free-text inputs while typing', async () => {
+    wrapper = mount(SearchHarness, {
+      global: { mocks: { $t: (key: string) => key } }
+    });
+
+    const basicInput = wrapper.findAll('form')[0]!.find('input[type="search"]');
+    const advancedInput = wrapper.findAll('form')[1]!.find('#searchAllMeta');
+
+    await basicInput.setValue('treaty');
+    expect((advancedInput.element as HTMLInputElement).value).toBe('treaty');
+
+    await advancedInput.setValue('correspondence');
+    expect((basicInput.element as HTMLInputElement).value).toBe('correspondence');
   });
 
   it.each(advancedFieldCases)(

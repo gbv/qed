@@ -25,7 +25,10 @@
       <!-- Basic Search Tab -->
       <div v-if="activeTab === 'basic'" class="row">
         <div class="col-12 col-lg-8">
-          <BasicSearchForm :searchString="model.searchString" v-on:search="changeSearchString"/>
+          <BasicSearchForm
+            :searchString="model.freeText"
+            v-on:update:searchString="updateFreeText"
+            v-on:search="changeSearchString"/>
         </div>
       </div>
 
@@ -33,7 +36,7 @@
       <div v-if="activeTab === 'extended'" class="row">
         <div class="col-12 col-lg-8">
           <LoDAdvancedSearchForm 
-            :allMeta="model.advanced?.allMeta"
+            :allMeta="model.freeText"
             :person="model.advanced?.person"
             :personEntityLink="model.advanced?.personEntityLink"
             :place="model.advanced?.place"
@@ -42,6 +45,7 @@
             :dateRangeFrom="model.advanced?.dateRangeFrom"
             :dateRangeTo="model.advanced?.dateRangeTo"
             :dateText="model.advanced?.dateText"
+            v-on:update:allMeta="updateFreeText"
             v-on:search="handleAdvancedSearch"
           />
         </div>
@@ -329,11 +333,22 @@ const route = useRoute();
 const ditavSolrURL = $ditavSolrURL();
 const ditavURL = $ditavURL();
 
-const activeTab = ref('basic');
+const advancedQueryKeys = [
+  'allMeta', 'person', 'advancedPersonEntityLink', 'place', 'subject',
+  'dateRangeRange', 'dateRangeFrom', 'dateRangeTo', 'dateText'
+];
 
-const switchTab = async (tab: 'basic' | 'extended') => {
+const hasAdvancedQuery = (query: LocationQuery) => advancedQueryKeys.some((key) => {
+  const value = query[key];
+  return Array.isArray(value)
+    ? value.some((entry) => entry?.trim())
+    : typeof value === 'string' && value.trim().length > 0;
+});
+
+const activeTab = ref<'basic' | 'extended'>(hasAdvancedQuery(route.query) ? 'extended' : 'basic');
+
+const switchTab = (tab: 'basic' | 'extended') => {
   activeTab.value = tab;
-  await navigateTo({ query: {} });
 }
 
 interface FacetEntry {
@@ -343,6 +358,7 @@ interface FacetEntry {
 
 const model = reactive({
   searchString: route.query.q as string || "*",
+  freeText: '',
   result: null as any,
   count: 0,
   start: parseInt(route.query.start as string) || 0,
@@ -369,10 +385,30 @@ const model = reactive({
   }
 });
 
+const updateFreeText = (value: string) => {
+  model.freeText = value;
+}
+
+const restoreSearchModelFromQuery = (query: LocationQuery) => {
+  lodQueryToModel(query, model);
+  const advancedFreeText = model.advanced.allMeta;
+  const freeText = advancedFreeText && advancedFreeText !== '*'
+    ? advancedFreeText
+    : model.searchString !== '*'
+      ? model.searchString
+      : '';
+  model.freeText = freeText;
+  model.searchString = freeText || '*';
+  model.advanced.allMeta = freeText || undefined;
+}
+
 
 
 watch(() => route.query, async (newQueryString: LocationQuery, old: LocationQuery) => {
-  lodQueryToModel(newQueryString, model);
+  if (!hasAdvancedQuery(old) && hasAdvancedQuery(newQueryString)) {
+    activeTab.value = 'extended';
+  }
+  restoreSearchModelFromQuery(newQueryString);
   await search();
 });
 
@@ -528,6 +564,9 @@ const changeTranslationMode = async (tm: TranslationMode) => {
 }
 
 const changeSearchString = async (event: { searchString: string }) => {
+  model.freeText = event.searchString;
+  model.searchString = event.searchString || '*';
+  model.advanced.allMeta = undefined;
   await navigateTo({
     query: {
       ...lodModelToQuery(model),
@@ -549,6 +588,8 @@ const handleAdvancedSearch = async (advanced: LodAdvancedSearch) => {
       advanced.personEntityLink
     ];
   }
+  model.freeText = advanced.allMeta || '';
+  model.searchString = model.freeText || '*';
   model.advanced = advanced;
   await navigateTo({
     query: {
@@ -575,7 +616,7 @@ const hitLink = (doc: any, index: number) => {
   return `/languages-of-diplomacy/documents/${getMyCoReIdNumber(doc['id'])}?${params.toString()}`;
 }
 
-lodQueryToModel(route.query, model);
+restoreSearchModelFromQuery(route.query);
 await search();
 
 
