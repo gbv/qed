@@ -2,7 +2,6 @@ import type { LocationQuery } from 'vue-router';
 import { buildSearchQuery, useMyCoReFindEndpoint } from '~/api/SearchQuery';
 
 export const LodFilterParams = [
-  'objectKind:mycoreobject',
   'objectType:mods',
   'state:published',
   'objectProject:lod',
@@ -59,8 +58,22 @@ export interface LodAdvancedSearch {
  * is OR-ed in via the _query_ magic field.
  */
 function buildEntityLinkFilter(uri: string, metadataField: string, fileField: string): string {
-  const join = `{!join from=derivateID to=derivates v='objectType:data_file AND ${fileField}:\\"${uri}\\"'}`;
-  return `(${metadataField}:"${uri}" OR _query_:"${join}")`;
+  const escapedUri = uri.replace(/(["\\])/g, '\\$1');
+  const variants = new Set([escapedUri]);
+  if (uri.startsWith('http://')) {
+    variants.add(`https://${uri.slice('http://'.length)}`.replace(/(["\\])/g, '\\$1'));
+  } else if (uri.startsWith('https://')) {
+    variants.add(`http://${uri.slice('https://'.length)}`.replace(/(["\\])/g, '\\$1'));
+  }
+
+  const metadataMatches = [...variants]
+    .map((variant) => `${metadataField}:${'"'}${variant}${'"'}`)
+    .join(' OR ');
+  const fileMatches = [...variants]
+    .map((variant) => `${fileField}:${'\\\"'}${variant}${'\\\"'}`)
+    .join(' OR ');
+  const join = `{!join from=derivateID to=derivates v='objectType:data_file AND (${fileMatches})'}`;
+  return `(${metadataMatches} OR _query_:"${join}")`;
 }
 
 function normalizeDateBoundary(value: number | string, endOfYear: boolean): string | null {
@@ -69,9 +82,48 @@ function normalizeDateBoundary(value: number | string, endOfYear: boolean): stri
     return date;
   }
   if (/^\d{4}$/.test(date)) {
-    return `${date}-${endOfYear ? '12-31' : '01-01'}`;
+    return endOfYear ? `${date}-12-31` : date;
   }
   return null;
+}
+
+function escapeSolrPhrase(value: string): string {
+  return value.trim().replace(/(["\\])/g, '\\$1');
+}
+
+function buildSolrPhrase(value: string): string {
+  return `"${escapeSolrPhrase(value)}"`;
+}
+
+function buildTextFilter(value: string, fields: string[]): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+
+  if (!trimmed.includes('*') && !trimmed.includes('?')) {
+    const phrase = buildSolrPhrase(trimmed);
+    return `(${fields.map((field) => `${field}:${phrase}`).join(' OR ')})`;
+  }
+
+  const terms = trimmed
+    .split(/\s+/)
+    .map((term) => term.replace(/(["\\])/g, '\\$1'))
+    .filter((term) => term.length > 0);
+  const termFilters = terms.map((term) =>
+    `(${fields.map((field) => `${field}:${term}`).join(' OR ')})`
+  );
+  return termFilters.length > 1
+    ? `(${termFilters.join(' AND ')})`
+    : termFilters[0] || '';
+}
+
+function buildAnalyzedTermFilter(value: string, field: string): string {
+  const terms = value.trim().split(/\s+/).filter(Boolean);
+  const termFilters = terms.map((term) =>
+    `${field}:${term.replace(/([+\-&|!(){}\[\]^"~*?:\\\/])/g, '\\$1')}`
+  );
+  return termFilters.length > 1
+    ? `(${termFilters.join(' AND ')})`
+    : termFilters[0] || '';
 }
 
 /**
@@ -84,20 +136,38 @@ function buildAdvancedSearchFilters(advanced: LodAdvancedSearch): string[] {
   // Search both the default field and the Russian analyzed copy. The latter
   // makes inflected Russian forms match after the schema is reindexed.
   if (advanced.allMeta && advanced.allMeta !== '*') {
-    const escaped = advanced.allMeta.replace(/(["\\])/g, '\\$1');
-    filters.push(`(allMeta:${escaped} OR allMeta.ru:${escaped})`);
+    const textFilter = buildTextFilter(advanced.allMeta, ['allMeta', 'allMeta.ru']);
+    if (textFilter) filters.push(textFilter);
   }
   
   // Person search - matches author or recipient facets
   if (advanced.person && advanced.person !== '' && !advanced.personEntityLink) {
-    const escaped = advanced.person.replace(/(["\\])/g, '\\$1');
-    filters.push(`(ditav.mods.origin.author.facet:*${escaped}* OR ditav.mods.origin.receipient.facet:*${escaped}* OR allMeta:${escaped})`);
+    const person = advanced.person.trim();
+    const hasWildcard = person.includes('*') || person.includes('?');
+    const escaped = escapeSolrPhrase(person);
+
+    if (hasWildcard) {
+      const terms = escaped
+        .split(/\s+/)
+        .filter((term) => term.length > 0);
+      const termFilters = terms.map((term) =>
+        `(ditav.mods.origin.author.facet:${term} OR ditav.mods.origin.receipient.facet:${term})`
+      );
+      if (termFilters.length > 0) {
+        filters.push(termFilters.length > 1
+          ? `(${termFilters.join(' AND ')})`
+          : termFilters[0]);
+      }
+    } else {
+      const phrase = buildSolrPhrase(person);
+      filters.push(`(ditav.mods.origin.author.facet:${phrase} OR ditav.mods.origin.receipient.facet:${phrase} OR allMeta:${phrase} OR allMeta.ru:${phrase})`);
+    }
   }
   
   // Place search - matches place field
   if (advanced.place && advanced.place !== '') {
-    const escaped = advanced.place.replace(/(["\\])/g, '\\$1');
-    filters.push(`ditav.mods.place:"${escaped}"`);
+    const placeFilter = buildAnalyzedTermFilter(advanced.place, 'ditav.mods.place');
+    if (placeFilter) filters.push(placeFilter);
   }
   
   // Subject search - MODS topics are indexed in mods.subject
@@ -112,30 +182,31 @@ function buildAdvancedSearchFilters(advanced: LodAdvancedSearch): string[] {
   
   // Date and date range search against raw dateCreated start/end values.
   if (advanced.dateRangeRange) {
-    if (advanced.dateRangeFrom && advanced.dateRangeTo) {
-      const from = normalizeDateBoundary(advanced.dateRangeFrom, false);
-      const to = normalizeDateBoundary(advanced.dateRangeTo, true);
-      if (from && to) {
-        filters.push(`ditav.mods.dateCreated.start:[${from} TO *]`);
-        filters.push(`ditav.mods.dateCreated.end:[* TO ${to}]`);
-      }
+    const from = advanced.dateRangeFrom
+      ? normalizeDateBoundary(advanced.dateRangeFrom, false)
+      : null;
+    const to = advanced.dateRangeTo
+      ? normalizeDateBoundary(advanced.dateRangeTo, true)
+      : null;
+    if (to) {
+      filters.push(`ditav.mods.dateCreated.start:[* TO ${to}]`);
+    }
+    if (from) {
+      filters.push(`ditav.mods.dateCreated.end:[${from} TO *]`);
     }
   } else if (advanced.dateRangeFrom) {
-    const date = normalizeDateBoundary(advanced.dateRangeFrom, false);
-    if (date && /^\d{4}-\d{2}-\d{2}$/.test(String(advanced.dateRangeFrom).trim())) {
-      filters.push(`ditav.mods.dateCreated.start:"${date}"`);
-      filters.push(`ditav.mods.dateCreated.end:"${date}"`);
-    } else if (date) {
-      const end = normalizeDateBoundary(advanced.dateRangeFrom, true);
-      filters.push(`ditav.mods.dateCreated.start:[${date} TO ${end}]`);
-      filters.push(`ditav.mods.dateCreated.end:[${date} TO ${end}]`);
+    const from = normalizeDateBoundary(advanced.dateRangeFrom, false);
+    const to = normalizeDateBoundary(advanced.dateRangeFrom, true);
+    if (from && to) {
+      filters.push(`ditav.mods.dateCreated.start:[* TO ${to}]`);
+      filters.push(`ditav.mods.dateCreated.end:[${from} TO *]`);
     }
   }
   
   // Date text search (displayDate field)
   if (advanced.dateText && advanced.dateText !== '') {
     const escaped = advanced.dateText.replace(/(["\\])/g, '\\$1');
-    filters.push(`ditav.mods.displayDate:"${escaped}"`);
+    filters.push(`ditav.mods.displayDate.search:"${escaped}"`);
   }
   
   return filters;
@@ -192,8 +263,8 @@ export function buildLodSearchRequestURL(url: string, search: string | null, fil
   // Apply simple search like the advanced freetext field. Keep both values
   // separate so a simple query and advanced fields can be combined.
   if (search && search !== '*' && advanced?.allMeta !== search) {
-    const escaped = search.replace(/(["\\])/g, '\\$1');
-    urlObj.searchParams.append('fq', `(allMeta:${escaped} OR allMeta.ru:${escaped})`);
+    const textFilter = buildTextFilter(search, ['allMeta', 'allMeta.ru']);
+    if (textFilter) urlObj.searchParams.append('fq', textFilter);
   }
 
   // Add advanced search filters
@@ -338,7 +409,9 @@ export function lodQueryToModel(query: LocationQuery, model: any) {
     model.advanced.person = query.person as string;
   }
   if (query.personEntityLink) {
-    model.advanced.personEntityLink = query.personEntityLink as string;
+    model.advanced.personEntityLink = Array.isArray(query.personEntityLink)
+      ? query.personEntityLink[0] as string
+      : query.personEntityLink as string;
   }
   if (query.place) {
     model.advanced.place = query.place as string;
