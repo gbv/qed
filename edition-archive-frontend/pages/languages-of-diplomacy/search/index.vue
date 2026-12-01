@@ -3,10 +3,51 @@
 
     <template #content>
       <h3>{{$t("search.label")}}</h3>
-      <!-- search form-->
-      <div  class="row">
+      
+      <!-- Tabs for basic/extended search -->
+      <div class="row mb-3">
+        <div class="col-12">
+          <ul class="nav nav-tabs" id="searchTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="basic-tab" @click="switchTab('basic')" :class="{active: activeTab === 'basic'}">
+                {{ $t('search.basic') }}
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="extended-tab" @click="switchTab('extended')" :class="{active: activeTab === 'extended'}">
+                {{ $t('search.extended') }}
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Basic Search Tab -->
+      <div v-if="activeTab === 'basic'" class="row">
         <div class="col-12 col-lg-8">
-          <BasicSearchForm :searchString="model.searchString" v-on:search="changeSearchString"/>
+          <BasicSearchForm
+            :searchString="model.freeText"
+            v-on:update:searchString="updateFreeText"
+            v-on:search="changeSearchString"/>
+        </div>
+      </div>
+
+      <!-- Extended Search Tab -->
+      <div v-if="activeTab === 'extended'" class="row">
+        <div class="col-12 col-lg-8">
+          <LoDAdvancedSearchForm 
+            :allMeta="model.freeText"
+            :person="model.advanced?.person"
+            :personEntityLink="model.advanced?.personEntityLink"
+            :place="model.advanced?.place"
+            :subject="model.advanced?.subject"
+            :dateRangeRange="model.advanced?.dateRangeRange"
+            :dateRangeFrom="model.advanced?.dateRangeFrom"
+            :dateRangeTo="model.advanced?.dateRangeTo"
+            :dateText="model.advanced?.dateText"
+            v-on:update:allMeta="updateFreeText"
+            v-on:search="handleAdvancedSearch"
+          />
         </div>
       </div>
 
@@ -68,14 +109,14 @@
                       <nuxt-link
                         :to="hitLink(doc, index)"
                         class="main-title">
-                        {{ doc['ditav.mods.title.lang.en'][0] || doc['mods.title.main'] || doc['mods.title'][0] }}
+                        {{ lodDocumentTitle(doc).title }}
                       </nuxt-link>
                     </h3>
                     <div class="hit_number">
                     </div>
                     <div class="hit_abstract">
-                      <div v-if="doc['ditav.mods.title.lang.en'].length>0 && doc['mods.title.main'] && doc['mods.title.main'] !== doc['ditav.mods.title.lang.en'][0]">
-                        {{ doc['mods.title.main'] }}
+                      <div v-if="lodDocumentTitle(doc).secondaryTitle">
+                        {{ lodDocumentTitle(doc).secondaryTitle }}
                       </div>
                     </div>
                   </div>
@@ -278,18 +319,37 @@
 
 import {type LocationQuery} from "vue-router";
 import {getMyCoReIdNumber} from "~/api/MyCoRe";
+import { lodDocumentTitle } from '~/api/LodMapHelper';
 import {trimString} from "~/api/Utils";
 import {
   buildLodSearchRequestURL, type LodFilters, lodModelToQuery, lodQueryToModel,
-  ManuscriptMode, TranslationMode
+  ManuscriptMode, TranslationMode, type LodAdvancedSearch
 } from "~/api/LodSearchHelper";
-
+import LoDAdvancedSearchForm from "~/components/LoDAdvancedSearchForm.vue";
 
 const {$ditavSolrURL} = useNuxtApp();
 const {$ditavURL} = useNuxtApp();
 const route = useRoute();
 const ditavSolrURL = $ditavSolrURL();
 const ditavURL = $ditavURL();
+
+const advancedQueryKeys = [
+  'allMeta', 'person', 'advancedPersonEntityLink', 'place', 'subject',
+  'dateRangeRange', 'dateRangeFrom', 'dateRangeTo', 'dateText'
+];
+
+const hasAdvancedQuery = (query: LocationQuery) => advancedQueryKeys.some((key) => {
+  const value = query[key];
+  return Array.isArray(value)
+    ? value.some((entry) => entry?.trim())
+    : typeof value === 'string' && value.trim().length > 0;
+});
+
+const activeTab = ref<'basic' | 'extended'>(hasAdvancedQuery(route.query) ? 'extended' : 'basic');
+
+const switchTab = (tab: 'basic' | 'extended') => {
+  activeTab.value = tab;
+}
 
 interface FacetEntry {
   name: string,
@@ -298,6 +358,7 @@ interface FacetEntry {
 
 const model = reactive({
   searchString: route.query.q as string || "*",
+  freeText: '',
   result: null as any,
   count: 0,
   start: parseInt(route.query.start as string) || 0,
@@ -311,6 +372,7 @@ const model = reactive({
     translationMode: TranslationMode.ALL,
     manuscriptMode: ManuscriptMode.ALL,
   } as LodFilters,
+  advanced: {} as LodAdvancedSearch,
   facets: {
     genres: [] as FacetEntry[],
     genresExpand: false,
@@ -323,16 +385,37 @@ const model = reactive({
   }
 });
 
+const updateFreeText = (value: string) => {
+  model.freeText = value;
+}
+
+const restoreSearchModelFromQuery = (query: LocationQuery) => {
+  lodQueryToModel(query, model);
+  const hasAdvancedAllMeta = query.allMeta !== undefined;
+  const advancedFreeText = hasAdvancedAllMeta ? model.advanced.allMeta : undefined;
+  const freeText = advancedFreeText && advancedFreeText !== '*'
+    ? advancedFreeText
+    : model.searchString !== '*'
+      ? model.searchString
+      : '';
+  model.freeText = freeText;
+  model.searchString = freeText || '*';
+  model.advanced.allMeta = hasAdvancedAllMeta ? advancedFreeText : undefined;
+}
+
 
 
 watch(() => route.query, async (newQueryString: LocationQuery, old: LocationQuery) => {
-  lodQueryToModel(newQueryString, model);
+  if (!hasAdvancedQuery(old) && hasAdvancedQuery(newQueryString)) {
+    activeTab.value = 'extended';
+  }
+  restoreSearchModelFromQuery(newQueryString);
   await search();
 });
 
 
 const search = async () => {
-  const url = buildLodSearchRequestURL(ditavSolrURL, model.searchString, model.filters, model.start);
+  const url = buildLodSearchRequestURL(ditavSolrURL, model.searchString, model.filters, model.start, 20, model.advanced);
 
   model.result = await fetch(url, {
     method: "GET",
@@ -482,6 +565,9 @@ const changeTranslationMode = async (tm: TranslationMode) => {
 }
 
 const changeSearchString = async (event: { searchString: string }) => {
+  model.freeText = event.searchString;
+  model.searchString = event.searchString || '*';
+  model.advanced.allMeta = undefined;
   await navigateTo({
     query: {
       ...lodModelToQuery(model),
@@ -489,6 +575,29 @@ const changeSearchString = async (event: { searchString: string }) => {
       start: 0
     }
   })
+}
+
+const handleAdvancedSearch = async (advanced: LodAdvancedSearch) => {
+  const previousPersonEntityLink = model.advanced.personEntityLink;
+  if (previousPersonEntityLink) {
+    model.filters.personEntityLinks = model.filters.personEntityLinks
+      .filter((uri) => uri !== previousPersonEntityLink);
+  }
+  if (advanced.personEntityLink) {
+    model.filters.personEntityLinks = [
+      ...model.filters.personEntityLinks.filter((uri) => uri !== advanced.personEntityLink),
+      advanced.personEntityLink
+    ];
+  }
+  model.freeText = advanced.allMeta || '';
+  model.searchString = model.freeText || '*';
+  model.advanced = advanced;
+  await navigateTo({
+    query: {
+      ...lodModelToQuery(model),
+      start: 0
+    }
+  });
 }
 
 const hitLink = (doc: any, index: number) => {
@@ -508,7 +617,7 @@ const hitLink = (doc: any, index: number) => {
   return `/languages-of-diplomacy/documents/${getMyCoReIdNumber(doc['id'])}?${params.toString()}`;
 }
 
-lodQueryToModel(route.query, model);
+restoreSearchModelFromQuery(route.query);
 await search();
 
 

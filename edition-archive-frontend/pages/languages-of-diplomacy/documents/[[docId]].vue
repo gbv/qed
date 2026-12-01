@@ -115,6 +115,7 @@ import { getMyCoReId, getMyCoReIdNumber } from '~/api/MyCoRe';
 import {
   buildLodSearchRequestURL,
   LodFilterParams,
+  type LodAdvancedSearch,
   type LodFilters, lodModelToQuery,
   lodQueryToModel,
   ManuscriptMode, TranslationMode
@@ -178,6 +179,7 @@ const { data, error } = await useAsyncData(route.fullPath, async () => {
       translationMode: TranslationMode.ALL,
       manuscriptMode: ManuscriptMode.ALL,
     } as LodFilters,
+    advanced: {} as LodAdvancedSearch,
     start: 0
   };
   lodQueryToModel(route.query, model);
@@ -185,7 +187,7 @@ const { data, error } = await useAsyncData(route.fullPath, async () => {
   if (q) {
     const startForQuery = model.start === 0 ? model.start : model.start - 1;
     promises.push(
-      fetch(buildLodSearchRequestURL(ditavSolrURL, q, model.filters, startForQuery), {
+      fetch(buildLodSearchRequestURL(ditavSolrURL, q, model.filters, startForQuery, 20, model.advanced), {
         method: 'GET',
         headers: {
           Accept: 'application/json'

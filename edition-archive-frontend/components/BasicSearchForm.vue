@@ -3,7 +3,7 @@
     <div class="col-12">
       <form v-on:submit.prevent="submit" >
         <div class="input-group">
-          <input type="search" class="form-control" v-model="searchString">
+          <input type="search" class="form-control" :value="searchString" @input="updateSearchString">
           <button type="submit" class="btn btn-primary">
             {{ $t("search.submit") }}
             <i class="bi bi-search ms-1"></i>
@@ -16,9 +16,9 @@
 
 </template>
 
-<script setup>
+<script setup lang="ts">
 
-const emit = defineEmits(["search"])
+const emit = defineEmits(["search", "update:searchString"])
 const props = defineProps({
   searchString: { type: String, default: "*" }
 });
@@ -27,6 +27,11 @@ const searchString = ref(props.searchString);
 watch(() => props.searchString, (newSearchString) => {
   searchString.value = newSearchString;
 });
+
+const updateSearchString = (event: Event) => {
+  searchString.value = (event.target as HTMLInputElement).value;
+  emit("update:searchString", searchString.value);
+}
 
 const submit = () => {
   if (searchString != null) {

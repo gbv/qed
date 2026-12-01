@@ -113,7 +113,7 @@ const distinctDocuments = (solrdocs: any[]) => {
   return result;
 };
 
-const docTitle = (returnId: string) => docMap[returnId] ? lodDocumentTitle(docMap[returnId]) : returnId;
+const docTitle = (returnId: string) => docMap[returnId] ? lodDocumentTitle(docMap[returnId]).title : returnId;
 const docSubtitle = (returnId: string) => docMap[returnId] ? lodDocumentSubtitle(docMap[returnId]) : '';
 // cheap pre-filter: skip the thumbnail (and its info.json probe) for docs without a derivate
 const hasDerivate = (returnId: string) => (docMap[returnId]?.derCount ?? 0) > 0;
