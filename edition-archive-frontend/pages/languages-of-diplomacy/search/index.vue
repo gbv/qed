@@ -391,7 +391,8 @@ const updateFreeText = (value: string) => {
 
 const restoreSearchModelFromQuery = (query: LocationQuery) => {
   lodQueryToModel(query, model);
-  const advancedFreeText = model.advanced.allMeta;
+  const hasAdvancedAllMeta = query.allMeta !== undefined;
+  const advancedFreeText = hasAdvancedAllMeta ? model.advanced.allMeta : undefined;
   const freeText = advancedFreeText && advancedFreeText !== '*'
     ? advancedFreeText
     : model.searchString !== '*'
@@ -399,7 +400,7 @@ const restoreSearchModelFromQuery = (query: LocationQuery) => {
       : '';
   model.freeText = freeText;
   model.searchString = freeText || '*';
-  model.advanced.allMeta = freeText || undefined;
+  model.advanced.allMeta = hasAdvancedAllMeta ? advancedFreeText : undefined;
 }
 
 
