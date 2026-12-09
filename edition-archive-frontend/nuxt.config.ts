@@ -33,16 +33,25 @@ export default defineNuxtConfig({
             solrURLServer: 'http://solr:8983/solr/',
             cms: 'https://ditav.gbv.de/',
             cmsServer: 'https://ditav.gbv.de/',
-            sovietSurvivorsURLServer: 'https://qed.perspectivia.net/soviet-survivors-backend/',
-            sovietSurvivorsURL: 'https://qed.perspectivia.net/soviet-survivors-backend/',
-            sovietSurvivorsSolrURL: 'https://qed.perspectivia.net/soviet-survivors-solr/',
-            sovietSurvivorsSolrURLServer: 'https://qed.perspectivia.net/soviet-survivors-solr/',
+            sovietSurvivorsURLServer: 'https://ditav-test.gbv.de/',
+            sovietSurvivorsURL: 'https://ditav-test.gbv.de/',
+            sovietSurvivorsSolrURL: 'https://ditav-test.gbv.de/api/v1/search/',
+            sovietSurvivorsSolrURLServer: 'https://ditav-test.gbv.de/api/v1/search/',
+            /*
             ditavURL: 'https://ditav-test.gbv.de/',
             ditavURLServer: 'https://ditav-test.gbv.de/',
             ditavSolrURL: 'https://ditav-test.gbv.de/api/v1/search/',
             ditavSolrURLServer: 'https://ditav-test.gbv.de/api/v1/search/',
             geonamesURL: 'https://ditav-test.gbv.de/api/geonames/',
             geonamesURLServer: 'https://ditav-test.gbv.de/api/geonames/'
+            */
+            ditavURL: 'https://ditav.gbv.de/',
+            ditavURLServer: 'https://ditav.gbv.de/',
+            ditavSolrURL: 'https://ditav.gbv.de/api/v1/search/',
+            ditavSolrURLServer: 'https://ditav.gbv.de/api/v1/search/',
+            geonamesURL: 'https://ditav.gbv.de/api/geonames/',
+            geonamesURLServer: 'https://ditav.gbv.de/api/geonames/'
+
         }
     },
     typescript: {

@@ -145,7 +145,7 @@
                 <div class="d-flex">
                   <i v-if="model.filters.genres.indexOf(genre.name) > -1" class="bi bi-check-square"></i>
                   <i v-else class="bi bi-square"></i>
-                  <MODSClassification :app-url="sovietSurviorsURL" class-id="mir_genres" :categ-id="genre.name" />
+                  <MODSClassification :app-url="sovietSurviorsURL" class-id="sovsurv_document_classification" :categ-id="genre.name" />
                 </div>
                 <span class="badge badge-facet rounded-pill mt-1 ms-1">{{ genre.count }}</span>
               </li>
@@ -233,22 +233,30 @@ const search = async () => {
   }).then((resp) => resp.json());
 
   model.count = model.result.response.numFound;
-  const genreFacet = model.result?.facet_counts?.facet_fields["mods.genre"] || [];
+  const genreFacet = model.result?.facet_counts?.facet_fields["category.top"] || [];
   model.facets.genres = [];
   for (let i = 0; i < genreFacet.length; i += 2) {
-    model.facets.genres.push({
-      name: genreFacet[i],
-      count: genreFacet[i + 1]
-    });
+    const category = genreFacet[i] as string;
+    const categoryPrefix = 'sovsurv_document_classification:';
+    if (category?.startsWith(categoryPrefix)) {
+      model.facets.genres.push({
+        name: category.slice(categoryPrefix.length),
+        count: genreFacet[i + 1]
+      });
+    }
   }
 
-  const languageFacet = model.result?.facet_counts?.facet_fields["survivors.mods.language"] || [];
+  const languageFacet = model.result?.facet_counts?.facet_fields["category.top"] || [];
   model.facets.languages = [];
   for (let i = 0; i < languageFacet.length; i += 2) {
-    model.facets.languages.push({
-      name: languageFacet[i],
-      count: languageFacet[i + 1]
-    });
+    const category = languageFacet[i] as string;
+    const categoryPrefix = 'rfc5646:';
+    if (category?.startsWith(categoryPrefix)) {
+      model.facets.languages.push({
+        name: category.slice(categoryPrefix.length),
+        count: languageFacet[i + 1]
+      });
+    }
   }
 
 }
