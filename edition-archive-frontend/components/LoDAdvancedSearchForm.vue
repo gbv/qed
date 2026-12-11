@@ -12,17 +12,19 @@
     <div class="form-group row mb-3">
       <label class="col-sm-2 col-form-label" for="searchPerson">{{ $t("search.field.person") }}</label>
       <div class="col-9">
-        <input id="searchPerson" type="search" class="form-control" v-model="model.person" @input="debouncedPersonSearch">
-        <div v-if="personSuggestions.length > 0" class="suggest-dropdown">
-          <ul class="list-group">
-            <li v-for="suggestion in personSuggestions" :key="suggestion.uri">
-              <button type="button" class="list-group-item list-group-item-action text-start w-100"
-                @click="selectPersonSuggestion(suggestion)">
-              <strong>{{ suggestion.label }}</strong>
-              <small v-if="suggestion.type" class="text-muted"> ({{ suggestion.type }})</small>
-              </button>
-            </li>
-          </ul>
+        <div class="suggest-field">
+          <input id="searchPerson" type="search" class="form-control" autocomplete="off" v-model="model.person" @input="debouncedPersonSearch">
+          <div v-if="personSuggestions.length > 0" class="suggest-dropdown">
+            <ul class="list-group">
+              <li v-for="suggestion in personSuggestions" :key="suggestion.uri">
+                <button type="button" class="list-group-item list-group-item-action text-start w-100"
+                  @click="selectPersonSuggestion(suggestion)">
+                  <strong>{{ suggestion.label }}</strong>
+                  <small v-if="suggestion.type" class="text-muted"> ({{ suggestion.type }})</small>
+                </button>
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
@@ -31,17 +33,19 @@
     <div class="form-group row mb-3">
       <label class="col-sm-2 col-form-label" for="searchPlace">{{ $t("search.field.place") }}</label>
       <div class="col-9">
-        <input id="searchPlace" type="search" class="form-control" v-model="model.place" @input="debouncedPlaceSearch">
-        <div v-if="placeSuggestions.length > 0" class="suggest-dropdown">
-          <ul class="list-group">
-            <li v-for="suggestion in placeSuggestions" :key="suggestion.uri">
-              <button type="button" class="list-group-item list-group-item-action text-start w-100"
-                @click="selectPlaceSuggestion(suggestion)">
-              <strong>{{ suggestion.label }}</strong>
-              <small v-if="suggestion.type" class="text-muted"> ({{ suggestion.type }})</small>
-              </button>
-            </li>
-          </ul>
+        <div class="suggest-field">
+          <input id="searchPlace" type="search" class="form-control" v-model="model.place" @input="debouncedPlaceSearch">
+          <div v-if="placeSuggestions.length > 0" class="suggest-dropdown">
+            <ul class="list-group">
+              <li v-for="suggestion in placeSuggestions" :key="suggestion.uri">
+                <button type="button" class="list-group-item list-group-item-action text-start w-100"
+                  @click="selectPlaceSuggestion(suggestion)">
+                  <strong>{{ suggestion.label }}</strong>
+                  <small v-if="suggestion.type" class="text-muted"> ({{ suggestion.type }})</small>
+                </button>
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
@@ -130,8 +134,14 @@ const updateAllMeta = (event: Event) => {
 }
 
 // Typeahead suggestions
-const personSuggestions = ref<any[]>([])
-const placeSuggestions = ref<any[]>([])
+interface DanteSuggestion {
+  label: string
+  type: 'person' | 'place'
+  uri: string
+}
+
+const personSuggestions = ref<DanteSuggestion[]>([])
+const placeSuggestions = ref<DanteSuggestion[]>([])
 const personSearchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
 const placeSearchTimeout = ref<ReturnType<typeof setTimeout> | null>(null)
 
@@ -180,19 +190,37 @@ const debouncedPlaceSearch = (event: Event) => {
   }, 300)
 }
 
-// Search DANTE API
+// Search DANTE API. The suggest endpoint returns a raw array
+// [searchTerm, labels[], altLabels[], uris[]] rather than an object,
+// so the rows are zipped into {label, type, uri} suggestions.
 const searchDante = async (type: 'person' | 'place', search: string) => {
   try {
     const language = locale.value || 'en'
-    const url = `https://api.dante.gbv.de/suggest?search=${encodeURIComponent(search)}&type=${type}&language=${language}&limit=10`
-    
+    const url = new URL('https://api.dante.gbv.de/suggest')
+    url.searchParams.set('search', search)
+    url.searchParams.set('type', type)
+    url.searchParams.set('language', language)
+    url.searchParams.set('limit', '10')
+    if (type === 'person') {
+      url.searchParams.set('voc', 'lod_persons')
+    }
+
     const response = await fetch(url)
     const data = await response.json()
-    
+
+    const labels: string[] = Array.isArray(data) ? (data[1] || []) : []
+    const uris: string[] = Array.isArray(data) ? (data[3] || []) : []
+    const suggestions: DanteSuggestion[] = labels
+      .map((label, i) => ({ label, type, uri: uris[i] || "" }))
+      .filter((suggestion) => suggestion.label && (
+        type !== 'person'
+        || /^https?:\/\/uri\.gbv\.de\/terminology\/lod_persons\/[^/?#]+$/.test(suggestion.uri)
+      ))
+
     if (type === 'person') {
-      personSuggestions.value = data.results || []
+      personSuggestions.value = suggestions
     } else {
-      placeSuggestions.value = data.results || []
+      placeSuggestions.value = suggestions
     }
   } catch (error) {
     console.error(`Error searching ${type}:`, error)
@@ -254,6 +282,8 @@ const submit = () => {
 <style scoped>
 .suggest-dropdown {
   position: absolute;
+  top: 100%;
+  left: 0;
   z-index: 1000;
   width: 100%;
   max-height: 200px;
@@ -262,6 +292,10 @@ const submit = () => {
   border: 1px solid #ddd;
   border-radius: 0 0 4px 4px;
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.suggest-field {
+  position: relative;
 }
 
 .list-group-item {

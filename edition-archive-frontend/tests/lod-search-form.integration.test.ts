@@ -176,7 +176,7 @@ const advancedFieldCases: AdvancedFieldCase[] = [
     inputs: [{ selector: '#searchPerson', value: 'Ivan Petrov' }],
     suggestionType: 'person',
     selectPersonSuggestion: true,
-    expectedEntityUri: 'https://uri.gbv.de/terminology/lod_persons/123',
+    expectedEntityUri: 'http://uri.gbv.de/terminology/lod_persons/94528133-e16c-4760-877c-51f2cf342f30',
     expectedFilters: []
   },
   {
@@ -200,13 +200,16 @@ describe('LoD search forms', () => {
       requestUrls.push(requestUrl);
 
       if (requestUrl.startsWith('https://api.dante.gbv.de/')) {
-        return jsonResponse({
-          results: [{
-            uri: 'https://uri.gbv.de/terminology/lod_persons/123',
-            label: 'Ivan Petrov',
-            type: 'person'
-          }]
-        });
+        // Mirror the real DANTE suggest response: [searchTerm, labels[], altLabels[], uris[]]
+        const type = new URL(requestUrl).searchParams.get('type');
+        return jsonResponse([
+          type === 'person' ? 'ivan petrov' : 'petersburg',
+          [type === 'person' ? 'Ivan Petrov' : 'Petersburg'],
+          [''],
+          [type === 'person'
+            ? 'http://uri.gbv.de/terminology/lod_persons/94528133-e16c-4760-877c-51f2cf342f30'
+            : 'http://uri.gbv.de/terminology/lod_places/558356e1-c944-4664-a405-a66407a56c5f']
+        ]);
       }
 
       const url = new URL(requestUrl);
@@ -320,6 +323,11 @@ describe('LoD search forms', () => {
         await vi.waitFor(() => {
           expect(requestUrls.some(url => url.includes(`type=${suggestionType}`))).toBe(true);
         });
+        if (suggestionType === 'person') {
+          expect(requestUrls.some(url =>
+            new URL(url).searchParams.get('voc') === 'lod_persons'
+          )).toBe(true);
+        }
       }
       if (selectPersonSuggestion) {
         await vi.waitFor(() => {
