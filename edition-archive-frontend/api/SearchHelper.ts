@@ -1,15 +1,20 @@
 import type {LocationQuery} from "vue-router";
 
+export const SoSuEditionMetadataId = "sovsurv_mods_00000001";
+
 export const SoSuFilterParams = [
   "objectKind:mycoreobject",
   "objectType:mods",
-  "state:published"
+  "state:published",
+  "objectProject:sovsurv",
+  `NOT(id:${SoSuEditionMetadataId})`
 ];
 
 export const SoSuParams = [
   "wt=json",
   "indent=true",
   "sort=id asc",
+  "facet.field=category.top",
 ];
 
 export enum TranslationMode {
@@ -29,8 +34,12 @@ export function buildSOSUSearchRequestURL(url: string, search: string | null, fi
   const escaped = search?.replace(/(["\\])/g, '\\$1');
   const queryTerm = escaped && escaped !== "*" ? `"${escaped}"` : "*";
   const query = `allMeta:${encodeURIComponent(queryTerm)}`
-  const genreFilter = filters?.genres?.length > 0 ? `fq=mods.genre:(${filters.genres.join("%20AND%20")})` : '';
-  const languageFilter = filters?.languages?.length > 0 ? `fq=survivors.mods.language:${filters.languages.join("%20AND%20")}` : '';
+  const genreFilter = filters?.genres?.length > 0
+    ? `fq=category.top:(${filters.genres.map(genre => `%22sovsurv_document_classification:${genre}%22`).join("%20AND%20")})`
+    : '';
+  const languageFilter = filters?.languages?.length > 0
+    ? `fq=category.top:(${filters.languages.map(language => `%22rfc5646:${language}%22`).join("%20AND%20")})`
+    : '';
   const keywordEntityFilters = filters?.keywordEntityLinks?.map(uri => `fq=ditav.mods.dante_metadata_link:%22${encodeURIComponent(uri)}%22`) || [];
   let translationFilter = '';
   switch (filters.translationMode) {
@@ -45,7 +54,7 @@ export function buildSOSUSearchRequestURL(url: string, search: string | null, fi
       break;
   }
   let filtersParams = [genreFilter, languageFilter, translationFilter, ...keywordEntityFilters, ...SoSuParams].filter(s=>s.length>0).join("&");
-  return `${url}mir/select?q=${query}&fq=${SoSuFilterParams.join("%20AND%20")}&${filtersParams}&start=${start}&rows=${rows}&facet=true&facet.field=survivors.mods.language`;
+  return `${url}?q=${query}&fq=${SoSuFilterParams.join("%20AND%20")}&${filtersParams}&start=${start}&rows=${rows}&facet=true`;
 }
 
 

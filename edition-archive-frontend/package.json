@@ -4,7 +4,8 @@
     "build": "nuxi build",
     "dev": "nuxi dev",
     "generate": "nuxi generate",
-    "preview": "nuxi preview"
+    "preview": "nuxi preview",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@nuxt/image": "1.10.0",
@@ -12,9 +13,12 @@
     "@types/bootstrap": "^5.2.10",
     "@types/jsdom": "^21.1.0",
     "@types/node": "^18.14.0",
+    "@vitejs/plugin-vue": "5.2.4",
+    "@vue/test-utils": "2.4.6",
     "nuxt": "^3.17.5",
     "sass": "1.53",
     "typescript": "^5.8.3",
+    "vitest": "3.2.4",
     "vue-tsc": "^2.2.10"
   },
   "dependencies": {

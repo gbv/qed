@@ -67,6 +67,7 @@
 
 import {getMyCoReIdNumber} from "~/api/MyCoRe";
 import {trimString} from "~/api/Utils";
+import {SoSuEditionMetadataId} from "~/api/SearchHelper";
 
 const {path} = useRoute()
 const {$sovietSurvivorsSolrURL} = useNuxtApp();
@@ -76,7 +77,7 @@ const selectedObject = ref(null as any);
 
 if (path === '/soviet-survivors/') {
   const {data, error} = await useAsyncData('solr-response', () => {
-    return $fetch($sovietSurvivorsSolrURL() + 'mir/select?q=%2BobjectType%3A"mods"&rows=99999&fq=common.mods.coordinates.str:*&fl=id,common.mods.coordinates,mods.abstract,mods.title.main,derCount&wt=json&XSL.Style=xml');
+    return $fetch($sovietSurvivorsSolrURL() + `?q=%2BobjectType%3A"mods"&rows=99999&fq=common.mods.coordinates.str:*&fq=objectProject:sovsurv&fq=NOT%28id%3A${SoSuEditionMetadataId}%29&fl=id,common.mods.coordinates,mods.abstract,mods.title.main,derCount&wt=json`);
   });
 
   if (error.value) {
@@ -87,7 +88,7 @@ if (path === '/soviet-survivors/') {
       })
     );
   } else {
-    solrResponse.value = JSON.parse(data.value as string);
+    solrResponse.value = data.value;
   }
 }
 
